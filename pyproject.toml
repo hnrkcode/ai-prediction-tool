@@ -12,9 +12,35 @@ dependencies = [
     "opencv-python<5",
 ]
 
+[dependency-groups]
+lint = ["ruff>=0.17.6", "ty>=1.0.0"]
+
 [project.scripts]
 ai-prediction-tool = "ai_prediction_tool:main"
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+exclude = []
+target-version = "py315"
+
+[tool.ruff.lint]
+select = ["ALL"]
+fixable = ["I001", "W292", "W293", "RUF022"]
+ignore = ["D", "COM812", "CPY001", "INP001"]
+
+[tool.ruff.lint.per-file-ignores]
+
+[tool.ty.rules]
+all = "error"
+
+[tool.ty.environment]
+python = ".venv"
+
+[tool.ty.analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true
+respect-type-ignore-comments = false
