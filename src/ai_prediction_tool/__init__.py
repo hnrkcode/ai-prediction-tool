@@ -24,7 +24,12 @@ def main() -> None:
     app()
 
 
-@app.command()
+@app.callback()
+def cli() -> None:
+    """Run image predictions."""
+
+
+@app.command("age")
 def predict_age(
     image_path: Annotated[
         Path,
