@@ -25,7 +25,7 @@ def main() -> None:
 
 
 @app.command()
-def predict(
+def predict_age(
     image_path: Annotated[
         Path,
         typer.Option("--file", "-f", exists=True, dir_okay=False, readable=True, help="Path to the input image."),
