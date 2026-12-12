@@ -1,6 +1,8 @@
 import logging
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated
+from urllib.request import urlretrieve
 
 import cv2 as cv
 import numpy as np
@@ -28,20 +30,13 @@ def predict(
         message = f"Could not decode image: {image_path}"
         raise typer.BadParameter(message, param_hint="--file / -f")
 
-    haar_cascade_path = Path("./models/haarcascade_frontalface_default.xml")
-
-    if not haar_cascade_path.is_file():
-        raise FileNotFoundError
-
-    caffe_model = Path("./models/dex_chalearn_iccv2015.caffemodel")
-
-    if not caffe_model.is_file():
-        raise FileNotFoundError
-
-    age_model = Path("./models/age.prototxt")
-
-    if not age_model.is_file():
-        raise FileNotFoundError
+    dex_model_url = "https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static"
+    haar_cascade_path = ensure_model(
+        "haarcascade_frontalface_default.xml",
+        "https://raw.githubusercontent.com/opencv/opencv/4.x/data/haarcascades/haarcascade_frontalface_default.xml",
+    )
+    caffe_model = ensure_model("dex_chalearn_iccv2015.caffemodel", f"{dex_model_url}/dex_chalearn_iccv2015.caffemodel")
+    age_model = ensure_model("age.prototxt", f"{dex_model_url}/age.prototxt")
 
     face_detector: cv.CascadeClassifier = cv.CascadeClassifier(str(haar_cascade_path))
 
@@ -67,6 +62,25 @@ def predict(
         save_path = Path(f"./cropped_faces/face_{x}_{y}.png")
         save_path.parent.mkdir(parents=True, exist_ok=True)
         cv.imwrite(str(save_path), resized_face)
+
+
+def ensure_model(filename: str, url: str) -> Path:
+    model_path = Path("models") / filename
+    if model_path.is_file():
+        return model_path
+
+    logger.info("Downloading %s", filename)
+    try:
+        model_path.parent.mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=model_path.parent) as temp_dir:
+            download_path = Path(temp_dir) / filename
+            urlretrieve(url, download_path)  # noqa: S310 - URLs are fixed HTTPS sources.
+            download_path.replace(model_path)
+    except OSError as exc:
+        typer.echo(f"Could not download {filename}: {exc}", err=True)
+        raise typer.Exit(1) from exc
+
+    return model_path
 
 
 def detect_face(img: np.ndarray, detector: cv.CascadeClassifier) -> np.ndarray:
