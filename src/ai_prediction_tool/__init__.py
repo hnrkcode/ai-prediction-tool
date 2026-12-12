@@ -11,6 +11,13 @@ import typer
 logger = logging.getLogger(__name__)
 app = typer.Typer()
 
+HAAR_CASCADE_MODEL = "haarcascade_frontalface_default.xml"
+CAFFE_MODEL = "dex_chalearn_iccv2015.caffemodel"
+AGE_MODEL = "age.prototxt"
+HAAR_CASCADE_URL = f"https://raw.githubusercontent.com/opencv/opencv/4.x/data/haarcascades/{HAAR_CASCADE_MODEL}"
+CAFFE_MODEL_URL = f"https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/{CAFFE_MODEL}"
+AGE_MODEL_URL = f"https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/{AGE_MODEL}"
+
 
 def main() -> None:
     logging.basicConfig(format="%(message)s", level=logging.INFO)
@@ -26,17 +33,14 @@ def predict(
 ) -> None:
     """Estimate the age of each face in an image."""
     image: np.ndarray | None = cv.imread(str(image_path))
+
     if image is None:
         message = f"Could not decode image: {image_path}"
         raise typer.BadParameter(message, param_hint="--file / -f")
 
-    dex_model_url = "https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static"
-    haar_cascade_path = ensure_model(
-        "haarcascade_frontalface_default.xml",
-        "https://raw.githubusercontent.com/opencv/opencv/4.x/data/haarcascades/haarcascade_frontalface_default.xml",
-    )
-    caffe_model = ensure_model("dex_chalearn_iccv2015.caffemodel", f"{dex_model_url}/dex_chalearn_iccv2015.caffemodel")
-    age_model = ensure_model("age.prototxt", f"{dex_model_url}/age.prototxt")
+    haar_cascade_path = ensure_model(HAAR_CASCADE_MODEL, HAAR_CASCADE_URL)
+    caffe_model = ensure_model(CAFFE_MODEL, CAFFE_MODEL_URL)
+    age_model = ensure_model(AGE_MODEL, AGE_MODEL_URL)
 
     face_detector: cv.CascadeClassifier = cv.CascadeClassifier(str(haar_cascade_path))
 
