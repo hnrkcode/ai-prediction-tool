@@ -1,19 +1,32 @@
 import logging
 from pathlib import Path
+from typing import Annotated
 
 import cv2 as cv
 import numpy as np
+import typer
 
-logging.basicConfig(format="%(message)s", level=logging.INFO)
 logger = logging.getLogger(__name__)
-
+app = typer.Typer()
 
 
 def main() -> None:
-    image_path = Path("./images/image.png")
+    logging.basicConfig(format="%(message)s", level=logging.INFO)
+    app()
 
-    if not image_path.is_file():
-        raise FileNotFoundError
+
+@app.command()
+def predict(
+    image_path: Annotated[
+        Path,
+        typer.Option("--file", "-f", exists=True, dir_okay=False, readable=True, help="Path to the input image."),
+    ],
+) -> None:
+    """Estimate the age of each face in an image."""
+    image: np.ndarray | None = cv.imread(str(image_path))
+    if image is None:
+        message = f"Could not decode image: {image_path}"
+        raise typer.BadParameter(message, param_hint="--file / -f")
 
     haar_cascade_path = Path("./models/haarcascade_frontalface_default.xml")
 
@@ -29,11 +42,6 @@ def main() -> None:
 
     if not age_model.is_file():
         raise FileNotFoundError
-
-    image: np.ndarray | None = cv.imread(str(image_path))
-
-    if image is None:
-        raise ValueError
 
     face_detector: cv.CascadeClassifier = cv.CascadeClassifier(str(haar_cascade_path))
 
