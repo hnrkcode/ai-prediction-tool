@@ -1,7 +1,9 @@
 import logging
+from abc import ABC, abstractmethod
+from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated
+from typing import Annotated, override
 
 import cv2 as cv
 import httpx
@@ -18,6 +20,61 @@ AGE_MODEL = "age.prototxt"
 HAAR_CASCADE_URL = f"https://raw.githubusercontent.com/opencv/opencv/4.x/data/haarcascades/{HAAR_CASCADE_MODEL}"
 CAFFE_MODEL_URL = f"https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/{CAFFE_MODEL}"
 AGE_MODEL_URL = f"https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/{AGE_MODEL}"
+
+YUNET_MODEL = "face_detection_yunet_2023mar.onnx"
+YUNET_MODEL_URL = "https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx"
+
+
+class FaceDetectionModel(StrEnum):
+    HAAR = "haar"
+    YUNET = "yunet"
+
+
+class FaceDetection(ABC):
+    @abstractmethod
+    def detect(self, image: np.ndarray) -> np.ndarray:
+        """Return face bounding boxes as rows of (x, y, width, height)."""
+
+
+class HaarCascadeFaceDetection(FaceDetection):
+    def __init__(self) -> None:
+        path = ensure_model(HAAR_CASCADE_MODEL, HAAR_CASCADE_URL)
+        self._detector = cv.CascadeClassifier(str(path))
+
+    @override
+    def detect(self, image: np.ndarray) -> np.ndarray:
+        gray = cv.cvtColor(image, cv.COLOR_BGR2GRAY)
+        faces = self._detector.detectMultiScale(gray)
+        return np.asarray(faces, dtype=int).reshape(-1, 4)
+
+
+class YuNetFaceDetection(FaceDetection):
+    def __init__(self) -> None:
+        path = ensure_model(YUNET_MODEL, YUNET_MODEL_URL)
+        self._detector = cv.FaceDetectorYN.create(
+            model=str(path),
+            config="",
+            input_size=(320, 320),
+            score_threshold=0.8,
+            nms_threshold=0.3,
+            top_k=5000,
+        )
+
+    @override
+    def detect(self, image: np.ndarray) -> np.ndarray:
+        height, width = image.shape[:2]
+        self._detector.setInputSize((width, height))
+        _, faces = self._detector.detect(image)
+        if faces is None:
+            return np.empty((0, 4), dtype=int)
+
+        return faces[:, :4].astype(int)
+
+
+FACE_DETECTORS: dict[FaceDetectionModel, type[FaceDetection]] = {
+    FaceDetectionModel.HAAR: HaarCascadeFaceDetection,
+    FaceDetectionModel.YUNET: YuNetFaceDetection,
+}
 
 
 def main() -> None:
@@ -36,6 +93,10 @@ def predict_age(
         Path,
         typer.Option("--file", "-f", exists=True, dir_okay=False, readable=True, help="Path to the input image."),
     ],
+    detection_model: Annotated[
+        FaceDetectionModel,
+        typer.Option("--model", "-m", help="Face detection model."),
+    ] = FaceDetectionModel.YUNET,
 ) -> None:
     """Estimate the age of each face in an image."""
     image: np.ndarray | None = cv.imread(str(image_path))
@@ -44,13 +105,11 @@ def predict_age(
         message = f"Could not decode image: {image_path}"
         raise typer.BadParameter(message, param_hint="--file / -f")
 
-    haar_cascade_path = ensure_model(HAAR_CASCADE_MODEL, HAAR_CASCADE_URL)
     caffe_model = ensure_model(CAFFE_MODEL, CAFFE_MODEL_URL)
     age_model = ensure_model(AGE_MODEL, AGE_MODEL_URL)
 
-    face_detector: cv.CascadeClassifier = cv.CascadeClassifier(str(haar_cascade_path))
-
-    faces: np.ndarray = detect_face(image, face_detector)
+    face_detector = FACE_DETECTORS[detection_model]()
+    faces = face_detector.detect(image)
 
     if not len(faces):
         raise ValueError
@@ -101,9 +160,3 @@ def ensure_model(filename: str, url: str) -> Path:
         raise typer.Exit(1) from exc
 
     return model_path
-
-
-def detect_face(img: np.ndarray, detector: cv.CascadeClassifier) -> np.ndarray:
-    gray = cv.cvtColor(img, cv.COLOR_BGR2GRAY)
-    faces = detector.detectMultiScale(gray)
-    return np.array(faces)
