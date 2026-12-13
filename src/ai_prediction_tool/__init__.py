@@ -1,5 +1,6 @@
 import logging
-from pathlib import Path
+from datetime import UTC, datetime
+from pathlib import Path  # noqa: TC003 - Typer resolves this annotation at runtime.
 from typing import Annotated
 
 import cv2 as cv
@@ -63,6 +64,7 @@ def predict_age(
     if not len(faces):
         raise ValueError
 
+    annotated_image = image.copy()
     for x, y, w, h in faces:
         cropped_face = image[y : y + h, x : x + w]
         resized_face = cv.resize(cropped_face, (224, 224))
@@ -77,6 +79,13 @@ def predict_age(
         estimage_age = np.sum(probabilities * ages)
         logger.info("Estimated age for face at (%d, %d): %.2f", x, y, estimage_age)
 
-        save_path = Path(f"./cropped_faces/face_{x}_{y}.png")
-        save_path.parent.mkdir(parents=True, exist_ok=True)
-        cv.imwrite(str(save_path), resized_face)
+        cv.rectangle(annotated_image, (x, y), (x + w - 1, y + h - 1), (0, 255, 0), 2)
+
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S-%fZ")
+    save_path = Path("./output").joinpath(f"{image_path.stem}_{detection_model.value}_{timestamp}.png")
+    save_path.parent.mkdir(parents=True, exist_ok=True)
+    if not cv.imwrite(str(save_path), annotated_image):
+        typer.echo(f"Could not save annotated image to {save_path}", err=True)
+        raise typer.Exit(1)
+
+    logger.info("Saved annotated image to %s", save_path)
