@@ -1,29 +1,22 @@
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import cv2 as cv
-import numpy as np
 import typer
 
-from .config import (
-    AGE_MODEL,
-    AGE_MODEL_URL,
-    CAFFE_MODEL,
-    CAFFE_MODEL_URL,
+from .age_prediction import AGE_PREDICTORS, AgePredictionModel
+from .face_detection import (
+    FACE_DETECTORS,
+    FaceDetectionModel,
 )
-from .face_detection import FaceDetection, FaceDetectionModel, HaarCascadeFaceDetection, YuNetFaceDetection
-from .utils import ensure_model
+
+if TYPE_CHECKING:
+    import numpy as np
 
 logger = logging.getLogger(__name__)
 app = typer.Typer()
-
-
-FACE_DETECTORS: dict[FaceDetectionModel, type[FaceDetection]] = {
-    FaceDetectionModel.HAAR: HaarCascadeFaceDetection,
-    FaceDetectionModel.YUNET: YuNetFaceDetection,
-}
 
 
 def main() -> None:
@@ -44,8 +37,12 @@ def predict_age(
     ],
     detection_model: Annotated[
         FaceDetectionModel,
-        typer.Option("--model", "-m", help="Face detection model."),
+        typer.Option("--detector", help="Face detection model."),
     ] = FaceDetectionModel.YUNET,
+    age_model: Annotated[
+        AgePredictionModel,
+        typer.Option("--age-model", help="Age prediction model."),
+    ] = AgePredictionModel.DEX,
 ) -> None:
     """Estimate the age of each face in an image."""
 
@@ -55,28 +52,17 @@ def predict_age(
         message = f"Could not decode image: {image_path}"
         raise typer.BadParameter(message, param_hint="--file / -f")
 
-    caffe_model = ensure_model(CAFFE_MODEL, CAFFE_MODEL_URL)
-    age_model = ensure_model(AGE_MODEL, AGE_MODEL_URL)
-
     face_detector = FACE_DETECTORS[detection_model]()
     faces = face_detector.detect(image)
 
     if not len(faces):
         raise ValueError
 
+    predictor = AGE_PREDICTORS[age_model]()
     estimated_ages: list[float] = []
     for x, y, w, h in faces:
         cropped_face = image[y : y + h, x : x + w]
-        resized_face = cv.resize(cropped_face, (224, 224))
-
-        # Converted into a format suitable for the neural network
-        blob = cv.dnn.blobFromImage(resized_face)
-        model = cv.dnn.readNetFromCaffe(str(age_model), str(caffe_model))
-        model.setInput(blob)
-        probabilities = model.forward()
-
-        ages = np.arange(101)
-        estimated_age = float(np.sum(probabilities * ages))
+        estimated_age = predictor.predict(cropped_face)
         logger.info("Estimated age for face at (%d, %d): %.2f", x, y, estimated_age)
 
         estimated_ages.append(estimated_age)
@@ -85,7 +71,7 @@ def predict_age(
     _draw_face_annotations(annotated_image, faces, estimated_ages)
 
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S-%fZ")
-    save_path = Path("./output").joinpath(f"{image_path.stem}_{detection_model.value}_{timestamp}.png")
+    save_path = Path("output") / f"{image_path.stem}_{detection_model.value}_{age_model.value}_{timestamp}.png"
     save_path.parent.mkdir(parents=True, exist_ok=True)
     if not cv.imwrite(str(save_path), annotated_image):
         typer.echo(f"Could not save annotated image to {save_path}", err=True)

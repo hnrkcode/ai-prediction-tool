@@ -50,3 +50,9 @@ class YuNetFaceDetection(FaceDetection):
         self._detector.setInputSize((width, height))
         _, faces = self._detector.detect(image)
         return faces[:, :4].astype(int)
+
+
+FACE_DETECTORS: dict[FaceDetectionModel, type[FaceDetection]] = {
+    FaceDetectionModel.HAAR: HaarCascadeFaceDetection,
+    FaceDetectionModel.YUNET: YuNetFaceDetection,
+}
