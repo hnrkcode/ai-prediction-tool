@@ -6,3 +6,8 @@ CAFFE_MODEL_URL = f"https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/{
 AGE_MODEL_URL = f"https://data.vision.ee.ethz.ch/cvl/rrothe/imdb-wiki/static/{AGE_MODEL}"
 YUNET_MODEL = "face_detection_yunet_2023mar.onnx"
 YUNET_MODEL_URL = "https://huggingface.co/opencv/face_detection_yunet/resolve/main/face_detection_yunet_2023mar.onnx"
+MIVOLO_MODEL = "mivolo_v2_age.onnx"
+MIVOLO_MODEL_URL = (
+    "https://huggingface.co/Sam-Apostel/mivolo-v2-age-onnx/resolve/"
+    f"8eb4cd8f5dd4bd28df2c9a43b24bc54d6d139d36/{MIVOLO_MODEL}"
+)

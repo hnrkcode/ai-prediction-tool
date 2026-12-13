@@ -42,7 +42,7 @@ def predict_age(
     age_model: Annotated[
         AgePredictionModel,
         typer.Option("--age-model", help="Age prediction model."),
-    ] = AgePredictionModel.DEX,
+    ] = AgePredictionModel.MIVOLO_V2,
 ) -> None:
     """Estimate the age of each face in an image."""
 
