@@ -2,9 +2,9 @@ import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated
-from urllib.request import urlretrieve
 
 import cv2 as cv
+import httpx
 import numpy as np
 import typer
 
@@ -83,9 +83,13 @@ def ensure_model(filename: str, url: str) -> Path:
         model_path.parent.mkdir(exist_ok=True)
         with TemporaryDirectory(dir=model_path.parent) as temp_dir:
             download_path = Path(temp_dir) / filename
-            urlretrieve(url, download_path)  # noqa: S310 - URLs are fixed HTTPS sources.
+            with httpx.stream("GET", url, follow_redirects=True) as response:
+                response.raise_for_status()
+                with download_path.open("wb") as download:
+                    for chunk in response.iter_bytes():
+                        download.write(chunk)
             download_path.replace(model_path)
-    except OSError as exc:
+    except (httpx.HTTPError, OSError) as exc:
         typer.echo(f"Could not download {filename}: {exc}", err=True)
         raise typer.Exit(1) from exc
 
