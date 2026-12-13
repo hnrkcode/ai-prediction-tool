@@ -69,6 +69,7 @@ def predict_age(
 
     annotated_image = image.copy()
     _draw_face_annotations(annotated_image, faces, estimated_ages)
+    annotated_image = _add_model_footer(annotated_image, detection_model, age_model)
 
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S-%fZ")
     save_path = Path("output") / f"{image_path.stem}_{detection_model.value}_{age_model.value}_{timestamp}.png"
@@ -131,3 +132,25 @@ def _draw_face_annotations(image: np.ndarray, faces: np.ndarray, ages: list[floa
         cv.rectangle(image, tag, green, cv.FILLED, cv.LINE_AA)
         origin = (left + (width - text_width) // 2, top + padding + text_height)
         cv.putText(image, label, origin, font, scale, (255, 255, 255), thickness, cv.LINE_AA)
+
+
+def _add_model_footer(
+    image: np.ndarray,
+    detection_model: FaceDetectionModel,
+    age_model: AgePredictionModel,
+) -> np.ndarray:
+    image_height, image_width = image.shape[:2]
+    label = f"Face detector: {detection_model.value}  |  Age model: {age_model.value}"
+    font = cv.FONT_HERSHEY_DUPLEX
+    default_scale = max(0.55, min(image_height, image_width) / 1000)
+    padding = min(max(4, round(12 * default_scale)), image_width // 8)
+    (unit_width, _), _ = cv.getTextSize(label, font, 1, 1)
+    scale = min(default_scale, max(1, image_width - 2 * padding - 2) / unit_width)
+    thickness = max(1, round(2 * scale))
+    (_, text_height), baseline = cv.getTextSize(label, font, scale, thickness)
+    footer_height = text_height + baseline + 2 * padding
+
+    output = cv.copyMakeBorder(image, 0, footer_height, 0, 0, cv.BORDER_CONSTANT, value=(32, 32, 32))
+    origin = (padding, image_height + padding + text_height)
+    cv.putText(output, label, origin, font, scale, (255, 255, 255), thickness, cv.LINE_AA)
+    return output
